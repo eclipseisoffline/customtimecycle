@@ -1,1 +1,1 @@
-- Fixed compatibility issues on NeoForge.
+- Update to 26.3.
