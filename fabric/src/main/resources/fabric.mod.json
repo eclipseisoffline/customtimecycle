@@ -34,6 +34,7 @@
   "mixins": [
     "customtimecycle.mixins.json"
   ],
+  "accessWidener": "customtimecycle.classtweaker",
   "depends": {
     "fabricloader": ">=${fabric_loader_version}",
     "fabric-api": ">=${fabric_api_version}",

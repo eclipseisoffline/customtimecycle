@@ -40,10 +40,6 @@ public abstract class CreateWorldScreenMixin extends Screen {
     @Mixin(targets = "net/minecraft/client/gui/screens/worldselection/CreateWorldScreen$MoreTab")
     private static abstract class MoreTabMixin extends GridLayoutTab {
 
-        public MoreTabMixin(Component title) {
-            super(title);
-        }
-
         @Inject(method = "<init>", at = @At("TAIL"))
         public void addTimeCycleOption(CreateWorldScreen createWorldScreen, CallbackInfo callbackInfo, @Local(name = "helper") GridLayout.RowHelper rowHelper) {
             rowHelper.addChild(Button.builder(Component.translatable("gui.customtimecycle.edit_button"),

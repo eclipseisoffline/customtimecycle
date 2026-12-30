@@ -170,7 +170,7 @@ public abstract class ServerClockManagerMixin extends SavedData implements Clock
         @Unique
         private float customTimeCycle$rateMultiplier = 1.0F;
 
-        @ModifyExpressionValue(method = {"tick", "packNetworkState"}, at = @At(value = "FIELD", target = "Lnet/minecraft/world/clock/ServerClockManager$ServerClockInstance;rate:F", opcode = Opcodes.GETFIELD))
+        @ModifyExpressionValue(method = {"tick*", "packNetworkState"}, at = @At(value = "FIELD", target = "Lnet/minecraft/world/clock/ServerClockManager$ServerClockInstance;rate:F", opcode = Opcodes.GETFIELD))
         public float multiplyRateByManagedValue(float original) {
             return original * customTimeCycle$rateMultiplier;
         }

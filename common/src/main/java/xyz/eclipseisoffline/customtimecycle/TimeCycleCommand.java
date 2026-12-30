@@ -9,10 +9,10 @@ import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.Dynamic3CommandExceptionType;
-import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.FloatArgument;
 import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.commands.arguments.ResourceArgument;
 import net.minecraft.commands.arguments.TimeArgument;
@@ -23,6 +23,7 @@ import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.commands.TimeCommand;
 import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.world.clock.ClockTimeMarker;
 import net.minecraft.world.clock.ClockTimeMarkers;
@@ -38,7 +39,6 @@ import java.util.Comparator;
 import java.util.List;
 
 public class TimeCycleCommand {
-    private static final DynamicCommandExceptionType ERROR_NOT_A_PERIODIC_CLOCK = new DynamicCommandExceptionType(clock -> Component.literal("Clock " + clock + " is not periodic"));
     private static final Dynamic3CommandExceptionType ERROR_INVALID_TIME_MARKER = new Dynamic3CommandExceptionType((clock, timeMarker1, timeMarker2)
             -> Component.literal("Invalid time marker " + timeMarker1 + " or " + timeMarker2 + " for clock " + clock));
 
@@ -47,21 +47,21 @@ public class TimeCycleCommand {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext buildContext) {
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("timecycle")
                 .requires(CommonPermissions.require(PERMISSION_NODE, PermissionLevel.GAMEMASTERS));
-        dispatcher.register(addClockCommands(root, context -> TimeCommandAccessor.getDefaultClock(context.getSource())));
+        dispatcher.register(addClockCommands(root, TimeCommand.ClockGetter.FOR_LEVEL_DEFAULT));
         dispatcher.register(root
                 .then(Commands.literal("of")
-                        .then(addClockCommands(Commands.argument("clock", ResourceArgument.resource(buildContext, Registries.WORLD_CLOCK)),
-                                context -> ResourceArgument.getClock(context, "clock")))
+                        .then(addClockCommands(Commands.argument("clock", ResourceArgument.resource(Registries.WORLD_CLOCK)),
+                                TimeCommand.ClockGetter.fromContext("clock")))
                 )
         );
     }
 
-    private static <A extends ArgumentBuilder<CommandSourceStack, A>> A addClockCommands(A root, ClockGetter clockGetter) {
+    private static <A extends ArgumentBuilder<CommandSourceStack, A>> A addClockCommands(A root, TimeCommand.ClockGetter clockGetter) {
         return root
                 .then(Commands.literal("status")
                         .executes(context -> {
                             ClockRateManager rateManager = ClockRateManager.getInstance(context.getSource().getServer());
-                            Holder<WorldClock> clock = clockGetter.getPeriodicClock(context);
+                            Holder<WorldClock> clock = clockGetter.customTimeCycle$getPeriodicClock(context);
                             float rate = getServerClockManager(context).customTimeCycle$getRateForClock(clock);
 
                             context.getSource().sendSuccess(() -> Component.literal("Clock " + clock.getRegisteredName() + " is currently running at a rate multiplier of " + rate), false);
@@ -98,7 +98,7 @@ public class TimeCycleCommand {
                                                                 )
                                                         )
                                                         .then(Commands.literal("rate")
-                                                                .then(Commands.argument("rate", FloatArgumentType.floatArg(1.0E-5F, 1000.0F))
+                                                                .then(Commands.argument("rate", FloatArgument.floatArg(1.0E-5F, 1000.0F))
                                                                         .executes(context -> setRateBetweenMarkers(context,
                                                                                 getTimeMarker(context, "from"), getTimeMarker(context, "to"),
                                                                                 FloatArgumentType.getFloat(context, "rate"), clockGetter, true))
@@ -123,7 +123,7 @@ public class TimeCycleCommand {
                 )
                 .then(Commands.literal("reset")
                         .executes(context -> {
-                            Holder<WorldClock> clock = clockGetter.getPeriodicClock(context);
+                            Holder<WorldClock> clock = clockGetter.customTimeCycle$getPeriodicClock(context);
                             ClockRateManager.getInstance(context.getSource().getServer()).resetRatesForClock(clock);
                             context.getSource().sendSuccess(() -> Component.literal("Reset rates for clock " + clock.getRegisteredName()), true);
                             return 0;
@@ -135,9 +135,9 @@ public class TimeCycleCommand {
                                                  ResourceKey<ClockTimeMarker> from,
                                                  ResourceKey<ClockTimeMarker> to,
                                                  int duration,
-                                                 ClockGetter clockGetter,
+                                                 TimeCommand.ClockGetter clockGetter,
                                                  boolean feedback) throws CommandSyntaxException {
-        Holder<WorldClock> clock = clockGetter.getPeriodicClock(context);
+        Holder<WorldClock> clock = clockGetter.customTimeCycle$getPeriodicClock(context);
         int timeBetweenMarkers = getServerClockManager(context).customTimeCycle$getTicksBetween(clock, from, to);
         if (timeBetweenMarkers < 1) {
             throw ERROR_INVALID_TIME_MARKER.create(clock.getRegisteredName(), from.identifier(), to.identifier());
@@ -152,9 +152,9 @@ public class TimeCycleCommand {
                                              ResourceKey<ClockTimeMarker> from,
                                              ResourceKey<ClockTimeMarker> to,
                                              float rate,
-                                             ClockGetter clockGetter,
+                                             TimeCommand.ClockGetter clockGetter,
                                              boolean feedback) throws CommandSyntaxException {
-        Holder<WorldClock> clock = clockGetter.getPeriodicClock(context);
+        Holder<WorldClock> clock = clockGetter.customTimeCycle$getPeriodicClock(context);
         List<ResourceKey<ClockTimeMarker>> markers = getServerClockManager(context).customTimeCycle$getMarkersBetween(clock, from, to, true);
         if (markers.isEmpty()) {
             throw ERROR_INVALID_TIME_MARKER.create(clock.getRegisteredName(), from.identifier(), to.identifier());
@@ -170,9 +170,9 @@ public class TimeCycleCommand {
         return markers.size();
     }
 
-    private static RequiredArgumentBuilder<CommandSourceStack, Identifier> periodicTimeMarkerArgument(String name, ClockGetter clockGetter) {
+    private static RequiredArgumentBuilder<CommandSourceStack, Identifier> periodicTimeMarkerArgument(String name, TimeCommand.ClockGetter clockGetter) {
         return Commands.argument(name, IdentifierArgument.id())
-                .suggests((c, builder) -> TimeCommandAccessor.suggestTimeMarkers(c.getSource(), builder, clockGetter.getPeriodicClock(c)));
+                .suggests(TimeCommandAccessor.suggestTimeMarker(clockGetter));
     }
 
     private static ResourceKey<ClockTimeMarker> getTimeMarker(CommandContext<CommandSourceStack> context, String argumentName) {
@@ -181,19 +181,5 @@ public class TimeCycleCommand {
 
     private static ServerClockManagerUtil getServerClockManager(CommandContext<CommandSourceStack> context) {
         return (ServerClockManagerUtil) context.getSource().getServer().clockManager();
-    }
-
-    @FunctionalInterface
-    private interface ClockGetter {
-
-        Holder<WorldClock> getClock(CommandContext<CommandSourceStack> context) throws CommandSyntaxException;
-
-        default Holder<WorldClock> getPeriodicClock(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-            Holder<WorldClock> clock = getClock(context);
-            if (!getServerClockManager(context).customTimeCycle$isPeriodicClock(clock)) {
-                throw ERROR_NOT_A_PERIODIC_CLOCK.create(clock.getRegisteredName());
-            }
-            return clock;
-        }
     }
 }
