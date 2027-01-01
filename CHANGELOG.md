@@ -1,1 +1,1 @@
-- Update to 26.4.
+- Fix: "invalid argument" error when running commands and using permissions.

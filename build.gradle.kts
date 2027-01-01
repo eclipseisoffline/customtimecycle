@@ -23,9 +23,7 @@ multimod {
         }
     }
 
-    minecraft {
-        minecraft = libs.minecraft
-    }
+    minecraft(libs.minecraft)
 
     resourceConfiguration.defaults()
 
